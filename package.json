@@ -1,0 +1,18 @@
+{
+  "name": "ai-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI Q&A Assistant powered by DeepSeek",
+  "scripts": {
+    "dev": "pnpm --parallel dev",
+    "dev:client": "pnpm --filter client dev",
+    "dev:server": "pnpm --filter server dev",
+    "build": "pnpm --filter shared build && pnpm --filter server build && pnpm --filter client build",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@9.15.0"
+}
