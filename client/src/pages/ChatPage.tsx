@@ -42,8 +42,8 @@ export function ChatPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div ref={scrollRef} className="flex-1 overflow-y-auto">
+    <div className="flex flex-col h-full overflow-hidden">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
         {activeConversation.messages
           .filter((msg): msg is typeof msg & { role: 'user' | 'assistant' } => msg.role !== 'system')
           .map((msg, i) => (
@@ -59,7 +59,9 @@ export function ChatPage() {
           />
         ))}
       </div>
-      <ChatInput onSend={sendMessage} isStreaming={isStreaming} onStop={stopStreaming} />
+      <div className="flex-shrink-0">
+        <ChatInput onSend={sendMessage} isStreaming={isStreaming} onStop={stopStreaming} />
+      </div>
     </div>
   );
 }

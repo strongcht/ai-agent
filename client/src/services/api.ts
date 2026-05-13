@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { ChatRequest, SSEChunk } from 'shared';
+import type { ChatRequest, SSEChunk, UploadResponse } from 'shared';
 
 const api = axios.create({
   baseURL: '/api',
@@ -54,6 +54,54 @@ export async function* streamChat(request: ChatRequest): AsyncGenerator<SSEChunk
       }
     }
   }
+}
+
+export async function uploadFile(file: File): Promise<UploadResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await api.post<UploadResponse>('/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
+}
+
+// Conversation API
+import type { Conversation } from '../types/chat';
+
+interface ApiListResponse {
+  success: boolean;
+  data: Conversation[];
+}
+
+interface ApiConversationResponse {
+  success: boolean;
+  data: Conversation;
+}
+
+export async function fetchConversations(): Promise<Conversation[]> {
+  const { data } = await api.get<ApiListResponse>('/conversations');
+  return data.data;
+}
+
+export async function createConversationApi(title?: string): Promise<Conversation> {
+  const { data } = await api.post<ApiConversationResponse>('/conversations', { title });
+  return data.data;
+}
+
+export async function updateConversationApi(id: string, title: string): Promise<void> {
+  await api.put(`/conversations/${id}`, { title });
+}
+
+export async function deleteConversationApi(id: string): Promise<void> {
+  await api.delete(`/conversations/${id}`);
+}
+
+export async function addMessageApi(
+  conversationId: string,
+  role: 'user' | 'assistant',
+  content: string,
+): Promise<void> {
+  await api.post(`/conversations/${conversationId}/messages`, { role, content });
 }
 
 export default api;

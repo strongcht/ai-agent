@@ -20,6 +20,9 @@ app.use('/api', apiLimiter);
 // API routes
 app.use('/api', routes);
 
+// Serve uploaded files
+app.use('/uploads', express.static(path.resolve(__dirname, '../../uploads')));
+
 // Serve frontend static files in production
 if (config.nodeEnv === 'production') {
   const clientDist = path.resolve(__dirname, '../../client/dist');

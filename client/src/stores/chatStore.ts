@@ -1,38 +1,69 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { Conversation } from '../types/chat';
+import type { ChatMessageContent } from 'shared';
+import {
+  fetchConversations,
+  createConversationApi,
+  updateConversationApi,
+  deleteConversationApi,
+} from '../services/api';
 
-function generateId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function getContentText(content: string | ChatMessageContent[]): string {
+  if (typeof content === 'string') return content;
+  const textPart = content.find((c) => c.type === 'text');
+  return textPart?.text ?? '';
 }
 
 interface ChatState {
   conversations: Conversation[];
   activeConversationId: string | null;
+  loading: boolean;
   activeConversation: () => Conversation | undefined;
 
-  createConversation: () => string;
-  deleteConversation: (id: string) => void;
+  loadConversations: () => Promise<void>;
+  createConversation: () => Promise<string>;
+  deleteConversation: (id: string) => Promise<void>;
   setActiveConversation: (id: string) => void;
-  updateConversationTitle: (id: string, title: string) => void;
-  addMessage: (conversationId: string, role: 'user' | 'assistant', content: string) => void;
-  appendToLastMessage: (conversationId: string, content: string) => void;
-  clearConversations: () => void;
+  updateConversationTitle: (id: string, title: string) => Promise<void>;
+  addMessage: (conversationId: string, role: 'user' | 'assistant', content: string | ChatMessageContent[]) => void;
+  appendToLastMessage: (conversationId: string, text: string) => void;
 }
 
 export const useChatStore = create<ChatState>()(
-  persist(
-    (set, get) => ({
-      conversations: [],
-      activeConversationId: null,
+  (set, get) => ({
+    conversations: [],
+    activeConversationId: null,
+    loading: false,
 
-      activeConversation: () => {
-        const { conversations, activeConversationId } = get();
-        return conversations.find((c) => c.id === activeConversationId);
-      },
+    activeConversation: () => {
+      const { conversations, activeConversationId } = get();
+      return conversations.find((c) => c.id === activeConversationId);
+    },
 
-      createConversation: () => {
-        const id = generateId();
+    loadConversations: async () => {
+      set({ loading: true });
+      try {
+        const conversations = await fetchConversations();
+        set({
+          conversations,
+          activeConversationId: conversations[0]?.id ?? null,
+          loading: false,
+        });
+      } catch {
+        set({ loading: false });
+      }
+    },
+
+    createConversation: async () => {
+      try {
+        const conversation = await createConversationApi();
+        set((state) => ({
+          conversations: [conversation, ...state.conversations],
+          activeConversationId: conversation.id,
+        }));
+        return conversation.id;
+      } catch {
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         const conversation: Conversation = {
           id,
           title: '新对话',
@@ -45,70 +76,72 @@ export const useChatStore = create<ChatState>()(
           activeConversationId: id,
         }));
         return id;
-      },
-
-      deleteConversation: (id) => {
-        set((state) => {
-          const filtered = state.conversations.filter((c) => c.id !== id);
-          return {
-            conversations: filtered,
-            activeConversationId:
-              state.activeConversationId === id
-                ? filtered[0]?.id ?? null
-                : state.activeConversationId,
-          };
-        });
-      },
-
-      setActiveConversation: (id) => set({ activeConversationId: id }),
-
-      updateConversationTitle: (id, title) => {
-        set((state) => ({
-          conversations: state.conversations.map((c) =>
-            c.id === id ? { ...c, title, updatedAt: Date.now() } : c,
-          ),
-        }));
-      },
-
-      addMessage: (conversationId, role, content) => {
-        set((state) => ({
-          conversations: state.conversations.map((c) =>
-            c.id === conversationId
-              ? {
-                  ...c,
-                  messages: [...c.messages, { role, content }],
-                  updatedAt: Date.now(),
-                  title:
-                    c.messages.length === 0 && role === 'user'
-                      ? content.slice(0, 30) + (content.length > 30 ? '...' : '')
-                      : c.title,
-                }
-              : c,
-          ),
-        }));
-      },
-
-      appendToLastMessage: (conversationId, content) => {
-        set((state) => ({
-          conversations: state.conversations.map((c) => {
-            if (c.id !== conversationId || c.messages.length === 0) return c;
-            const messages = [...c.messages];
-            const last = messages[messages.length - 1];
-            messages[messages.length - 1] = {
-              ...last,
-              content: last.content + content,
-            };
-            return { ...c, messages, updatedAt: Date.now() };
-          }),
-        }));
-      },
-
-      clearConversations: () =>
-        set({ conversations: [], activeConversationId: null }),
-    }),
-    {
-      name: 'ai-agent-chat',
-      partialize: (state) => ({ conversations: state.conversations }),
+      }
     },
-  ),
+
+    deleteConversation: async (id) => {
+      try {
+        await deleteConversationApi(id);
+      } catch {
+        // proceed with local delete even if API fails
+      }
+      set((state) => {
+        const filtered = state.conversations.filter((c) => c.id !== id);
+        return {
+          conversations: filtered,
+          activeConversationId:
+            state.activeConversationId === id ? filtered[0]?.id ?? null : state.activeConversationId,
+        };
+      });
+    },
+
+    setActiveConversation: (id) => set({ activeConversationId: id }),
+
+    updateConversationTitle: async (id, title) => {
+      try {
+        await updateConversationApi(id, title);
+      } catch {
+        // proceed with local update
+      }
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === id ? { ...c, title, updatedAt: Date.now() } : c,
+        ),
+      }));
+    },
+
+    addMessage: (conversationId, role, content) => {
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === conversationId
+            ? {
+                ...c,
+                messages: [...c.messages, { role, content }],
+                updatedAt: Date.now(),
+                title:
+                  c.messages.length === 0 && role === 'user'
+                    ? getContentText(content).slice(0, 30) +
+                      (getContentText(content).length > 30 ? '...' : '')
+                    : c.title,
+              }
+            : c,
+        ),
+      }));
+    },
+
+    appendToLastMessage: (conversationId, text) => {
+      set((state) => ({
+        conversations: state.conversations.map((c) => {
+          if (c.id !== conversationId || c.messages.length === 0) return c;
+          const messages = [...c.messages];
+          const last = messages[messages.length - 1];
+          messages[messages.length - 1] = {
+            ...last,
+            content: typeof last.content === 'string' ? last.content + text : last.content,
+          } as typeof last;
+          return { ...c, messages, updatedAt: Date.now() };
+        }),
+      }));
+    },
+  }),
 );

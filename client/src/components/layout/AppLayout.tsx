@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Layout, Button } from 'antd';
 import { MenuFoldOutlined, MenuUnfoldOutlined, SettingOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { ChatHistory } from '../chat/ChatHistory';
+import { useChatStore } from '../../stores/chatStore';
 
 const { Sider, Content, Header } = Layout;
 
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
+  const loadConversations = useChatStore((s) => s.loadConversations);
+
+  useEffect(() => {
+    loadConversations();
+  }, [loadConversations]);
 
   return (
     <Layout className="h-screen">

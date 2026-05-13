@@ -1,4 +1,7 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'node:path';
+
+dotenv.config({ path: path.resolve(import.meta.dirname, '../../../.env') });
 
 function requireEnv(key: string): string {
   const value = process.env[key];

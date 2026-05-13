@@ -7,8 +7,10 @@ const client = new OpenAI({
   baseURL: config.deepseek.baseUrl,
 });
 
+type MessageContent = string | Array<{ type: 'text' | 'image_url'; text?: string; image_url?: { url: string } }>;
+
 interface StreamOptions {
-  messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
+  messages: Array<{ role: 'user' | 'assistant' | 'system'; content: MessageContent }>;
   model?: string;
   maxTokens?: number;
   temperature?: number;
@@ -20,10 +22,7 @@ export async function streamChat(options: StreamOptions): Promise<void> {
 
   const stream = await client.chat.completions.create({
     model: model ?? config.deepseek.defaultModel,
-    messages: messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    })),
+    messages: messages as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
     max_tokens: maxTokens ?? 4096,
     temperature: temperature ?? 0.7,
     stream: true,

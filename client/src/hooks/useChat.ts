@@ -1,11 +1,12 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
+import type { UploadFile } from 'antd';
 import { useChatStore } from '../stores/chatStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import { streamChat } from '../services/api';
+import { streamChat, uploadFile } from '../services/api';
+import type { ChatMessageContent } from 'shared';
 
 export function useChat() {
   const [isStreaming, setIsStreaming] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
   const activeConversation = useChatStore((s) => s.activeConversation());
   const activeConversationId = useChatStore((s) => s.activeConversationId);
@@ -15,19 +16,52 @@ export function useChat() {
   const settings = useSettingsStore((s) => s.settings);
 
   const sendMessage = useCallback(
-    async (content: string) => {
-      const conversationId = activeConversationId ?? createConversation();
-      addMessage(conversationId, 'user', content);
+    async (text: string, files: UploadFile[]) => {
+      const conversationId = activeConversationId ?? (await createConversation());
+
+      // Build user message content
+      let userContent: string | ChatMessageContent[];
+      if (files.length > 0) {
+        const parts: ChatMessageContent[] = [];
+        if (text.trim()) {
+          parts.push({ type: 'text', text: text.trim() });
+        }
+
+        for (const file of files) {
+          const originFile = file.originFileObj as File | undefined;
+          if (!originFile) continue;
+
+          try {
+            const result = await uploadFile(originFile);
+            if (result.success && result.data) {
+              if (originFile.type.startsWith('image/')) {
+                parts.push({ type: 'image_url', image_url: { url: result.data.url } });
+              } else {
+                parts.push({
+                  type: 'text',
+                  text: `\n[文件: ${result.data.filename} (${result.data.url})]`,
+                });
+              }
+            }
+          } catch {
+            parts.push({ type: 'text', text: `\n[文件上传失败: ${file.name}]` });
+          }
+        }
+        userContent = parts;
+      } else {
+        userContent = text;
+      }
+
+      addMessage(conversationId, 'user', userContent);
       addMessage(conversationId, 'assistant', '');
 
       setIsStreaming(true);
-      abortRef.current = new AbortController();
 
       try {
         const messages = [
           { role: 'system' as const, content: settings.systemPrompt },
           ...(activeConversation?.messages ?? []),
-          { role: 'user' as const, content },
+          { role: 'user' as const, content: userContent },
         ];
 
         for await (const chunk of streamChat({
@@ -46,7 +80,6 @@ export function useChat() {
         appendToLastMessage(conversationId, '\n\n❌ 请求失败，请检查网络连接');
       } finally {
         setIsStreaming(false);
-        abortRef.current = null;
       }
     },
     [
@@ -60,7 +93,6 @@ export function useChat() {
   );
 
   const stopStreaming = useCallback(() => {
-    abortRef.current?.abort();
     setIsStreaming(false);
   }, []);
 
